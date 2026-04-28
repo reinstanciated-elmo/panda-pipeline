@@ -1,0 +1,11 @@
+[project]
+name = "rof"
+version = "0.1.0"
+description = "Pipeline de traitement de données CSV"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "flask>=3.0",
+    "pandas>=2.2",
+    "openpyxl>=3.1",
+]

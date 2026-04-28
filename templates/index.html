@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pipeline CSV</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: #f0f2f5;
+      color: #1a1a2e;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      margin-bottom: 0.25rem;
+      color: #1a1a2e;
+    }
+    .subtitle { color: #666; font-size: 0.9rem; margin-bottom: 2rem; }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,.07);
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+      max-width: 860px;
+      margin-left: auto;
+      margin-right: auto;
+    }
+    .card h2 { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; color: #333; }
+
+    /* Upload zone */
+    .upload-zone {
+      border: 2px dashed #c5c9d6;
+      border-radius: 10px;
+      padding: 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+    }
+    .upload-zone:hover, .upload-zone.drag-over {
+      border-color: #5b6ef5;
+      background: #f5f6ff;
+    }
+    .upload-zone .icon { font-size: 2.5rem; margin-bottom: 0.5rem; }
+    .upload-zone p { color: #555; font-size: 0.92rem; }
+    .upload-zone span { color: #5b6ef5; font-weight: 600; cursor: pointer; }
+    #file-input { display: none; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.55rem 1.1rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      transition: opacity .15s, transform .1s;
+    }
+    .btn:active { transform: scale(.97); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-primary  { background: #5b6ef5; color: #fff; }
+    .btn-primary:hover:not(:disabled)  { background: #4555e0; }
+    .btn-outline  { background: transparent; border: 1.5px solid #c5c9d6; color: #444; }
+    .btn-outline:hover:not(:disabled)  { border-color: #5b6ef5; color: #5b6ef5; }
+    .btn-success  { background: #22c55e; color: #fff; }
+    .btn-success:hover:not(:disabled)  { background: #16a34a; }
+
+    .actions { display: flex; gap: .75rem; flex-wrap: wrap; margin-top: 1rem; }
+
+    /* Pipeline steps */
+    .pipeline {
+      display: flex;
+      align-items: flex-start;
+      gap: 0;
+      overflow-x: auto;
+      padding-bottom: 0.5rem;
+    }
+
+    .step-wrap {
+      display: flex;
+      align-items: center;
+      flex: 1;
+      min-width: 120px;
+    }
+    .step-wrap:last-child .connector { display: none; }
+
+    .step-box {
+      flex: 1;
+      background: #f7f8fb;
+      border: 2px solid #e2e4ed;
+      border-radius: 10px;
+      padding: 0.85rem 0.75rem;
+      text-align: center;
+      transition: border-color .3s, background .3s;
+      min-width: 100px;
+    }
+    .step-box .step-icon { font-size: 1.4rem; margin-bottom: 0.3rem; }
+    .step-box .step-label { font-size: 0.75rem; font-weight: 600; color: #555; line-height: 1.3; }
+    .step-box .step-detail { font-size: 0.7rem; color: #888; margin-top: 0.2rem; min-height: 1rem; }
+
+    .step-box.active {
+      border-color: #5b6ef5;
+      background: #f0f2ff;
+      animation: pulse-border 1s ease-in-out infinite;
+    }
+    .step-box.done  { border-color: #22c55e; background: #f0fdf4; }
+    .step-box.done .step-label { color: #166534; }
+    .step-box.error { border-color: #ef4444; background: #fef2f2; }
+
+    @keyframes pulse-border {
+      0%,100% { box-shadow: 0 0 0 0 rgba(91,110,245,.2); }
+      50%      { box-shadow: 0 0 0 6px rgba(91,110,245,.0); }
+    }
+
+    .connector {
+      width: 28px;
+      min-width: 28px;
+      height: 2px;
+      background: #e2e4ed;
+      transition: background .3s;
+      position: relative;
+    }
+    .connector.done { background: #22c55e; }
+    .connector::after {
+      content: "";
+      position: absolute;
+      right: -4px;
+      top: -4px;
+      width: 0;
+      height: 0;
+      border-left: 6px solid #e2e4ed;
+      border-top: 5px solid transparent;
+      border-bottom: 5px solid transparent;
+    }
+    .connector.done::after { border-left-color: #22c55e; }
+
+    /* Counters */
+    .counters {
+      display: flex;
+      gap: 1rem;
+      margin-top: 1.25rem;
+      flex-wrap: wrap;
+    }
+    .counter-box {
+      flex: 1;
+      min-width: 130px;
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .counter-box.ok-box  { background: #f0fdf4; border: 1.5px solid #bbf7d0; }
+    .counter-box.ko-box  { background: #fef2f2; border: 1.5px solid #fecaca; }
+    .counter-box .c-icon { font-size: 1.6rem; }
+    .counter-box .c-val  { font-size: 1.8rem; font-weight: 700; line-height: 1; }
+    .counter-box .c-lbl  { font-size: 0.75rem; color: #888; margin-top: 0.1rem; }
+    .ok-box .c-val  { color: #16a34a; }
+    .ko-box .c-val  { color: #dc2626; }
+
+    /* Log */
+    .log {
+      background: #1e1e2e;
+      border-radius: 8px;
+      padding: 1rem;
+      font-family: "Cascadia Code", "Fira Code", monospace;
+      font-size: 0.78rem;
+      color: #cdd6f4;
+      max-height: 180px;
+      overflow-y: auto;
+      line-height: 1.6;
+    }
+    .log .log-ok    { color: #a6e3a1; }
+    .log .log-ko    { color: #f38ba8; }
+    .log .log-info  { color: #89b4fa; }
+    .log .log-dim   { color: #6c7086; }
+
+    /* Result banner */
+    #result-banner {
+      display: none;
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      color: #fff;
+      border-radius: 10px;
+      padding: 1rem 1.5rem;
+      margin-top: 1.25rem;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    #result-banner p { font-weight: 600; }
+    #result-banner small { opacity: .85; font-size: .8rem; }
+
+    .spinner {
+      display: inline-block;
+      width: 14px; height: 14px;
+      border: 2px solid rgba(91,110,245,.3);
+      border-top-color: #5b6ef5;
+      border-radius: 50%;
+      animation: spin .6s linear infinite;
+      vertical-align: middle;
+      margin-right: 4px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    #selected-file { font-size: .85rem; color: #555; margin-top: .5rem; }
+  </style>
+</head>
+<body>
+
+<div style="max-width:860px;margin:0 auto">
+  <h1>Pipeline de traitement CSV</h1>
+  <p class="subtitle">Chargez un fichier CSV et lancez le pipeline de traitement en 3 étapes.</p>
+
+  <!-- Chargement fichier -->
+  <div class="card">
+    <h2>1. Fichier source</h2>
+    <div class="upload-zone" id="drop-zone">
+      <div class="icon">📂</div>
+      <p>Glissez-déposez un fichier CSV ici<br>ou <span onclick="document.getElementById('file-input').click()">cliquez pour parcourir</span></p>
+    </div>
+    <input type="file" id="file-input" accept=".csv" />
+    <p id="selected-file"></p>
+    <div class="actions">
+      <button class="btn btn-primary" id="btn-run" disabled>▶ Lancer le pipeline</button>
+      <a href="/generate-csv" class="btn btn-outline" download>⬇ Générer un CSV d'exemple</a>
+    </div>
+  </div>
+
+  <!-- Pipeline -->
+  <div class="card">
+    <h2>2. Avancement du pipeline</h2>
+    <div class="pipeline" id="pipeline">
+      {% for step in steps %}
+      <div class="step-wrap" id="wrap-{{ loop.index0 }}">
+        <div class="step-box" id="step-{{ loop.index0 }}">
+          <div class="step-icon" id="icon-{{ loop.index0 }}">{{ step.icon }}</div>
+          <div class="step-label">{{ step.label }}</div>
+          <div class="step-detail" id="detail-{{ loop.index0 }}">—</div>
+        </div>
+        {% if not loop.last %}
+        <div class="connector" id="conn-{{ loop.index0 }}"></div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="counters">
+      <div class="counter-box ok-box">
+        <div class="c-icon">✅</div>
+        <div>
+          <div class="c-val" id="cnt-ok">—</div>
+          <div class="c-lbl">Lignes OK</div>
+        </div>
+      </div>
+      <div class="counter-box ko-box">
+        <div class="c-icon">❌</div>
+        <div>
+          <div class="c-val" id="cnt-ko">—</div>
+          <div class="c-lbl">Lignes KO</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="result-banner">
+      <div>
+        <p id="banner-msg"></p>
+        <small>3 feuilles : Résultats · OK · KO</small>
+      </div>
+      <a id="btn-download" href="#" class="btn btn-success" style="text-decoration:none">⬇ Télécharger le fichier Excel</a>
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div class="card">
+    <h2>3. Journal</h2>
+    <div class="log" id="log">
+      <span class="log-dim">En attente du lancement…</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  const dropZone   = document.getElementById("drop-zone");
+  const fileInput  = document.getElementById("file-input");
+  const btnRun     = document.getElementById("btn-run");
+  const selFile    = document.getElementById("selected-file");
+  const logEl      = document.getElementById("log");
+  const cntOk      = document.getElementById("cnt-ok");
+  const cntKo      = document.getElementById("cnt-ko");
+  const banner     = document.getElementById("result-banner");
+  const bannerMsg  = document.getElementById("banner-msg");
+  const btnDl      = document.getElementById("btn-download");
+
+  let selectedFile = null;
+
+  // Drag & drop
+  dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+  dropZone.addEventListener("drop", e => {
+    e.preventDefault();
+    dropZone.classList.remove("drag-over");
+    const f = e.dataTransfer.files[0];
+    if (f && f.name.endsWith(".csv")) setFile(f);
+  });
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files[0]) setFile(fileInput.files[0]);
+  });
+
+  function setFile(f) {
+    selectedFile = f;
+    selFile.textContent = `📄 ${f.name}  (${(f.size / 1024).toFixed(1)} Ko)`;
+    btnRun.disabled = false;
+  }
+
+  // Lancer
+  btnRun.addEventListener("click", async () => {
+    if (!selectedFile) return;
+    btnRun.disabled = true;
+    resetPipeline();
+    addLog("info", `Envoi du fichier « ${selectedFile.name } »…`);
+
+    const fd = new FormData();
+    fd.append("file", selectedFile);
+
+    const resp = await fetch("/upload", { method: "POST", body: fd });
+    const data = await resp.json();
+    if (data.error) { addLog("ko", "Erreur : " + data.error); btnRun.disabled = false; return; }
+
+    listenSSE(data.job_id);
+  });
+
+  function listenSSE(jobId) {
+    const es = new EventSource(`/stream/${jobId}`);
+    es.onmessage = e => {
+      const msg = JSON.parse(e.data);
+      handleEvent(msg);
+      if (msg.type === "done" || msg.type === "error") es.close();
+    };
+    es.onerror = () => { addLog("ko", "Connexion SSE perdue."); es.close(); };
+  }
+
+  function handleEvent(msg) {
+    if (msg.type === "step_start") {
+      setStepActive(msg.step);
+      addLog("info", `▶ ${msg.label}…`);
+      if (msg.ok  !== undefined) cntOk.textContent = msg.ok;
+      if (msg.ko  !== undefined) cntKo.textContent = msg.ko;
+    }
+    else if (msg.type === "step_done") {
+      setStepDone(msg.step, msg.detail);
+      addLog("ok", `✔ ${msg.label}  —  OK : ${msg.ok}  KO : ${msg.ko}${msg.detail ? "  ("+msg.detail+")" : ""}`);
+      cntOk.textContent = msg.ok;
+      cntKo.textContent = msg.ko;
+    }
+    else if (msg.type === "done") {
+      cntOk.textContent = msg.ok;
+      cntKo.textContent = msg.ko;
+      addLog("ok", "🎉 " + msg.message);
+      banner.style.display = "flex";
+      bannerMsg.textContent = msg.message;
+      btnDl.href = `/download/${msg.filename}`;
+      btnRun.disabled = false;
+    }
+    else if (msg.type === "error") {
+      addLog("ko", "💥 Erreur : " + msg.message);
+      btnRun.disabled = false;
+    }
+  }
+
+  function setStepActive(i) {
+    const box = document.getElementById(`step-${i}`);
+    box.classList.remove("done","error");
+    box.classList.add("active");
+    document.getElementById(`detail-${i}`).innerHTML =
+      `<span class="spinner"></span>en cours…`;
+  }
+
+  function setStepDone(i, detail) {
+    const box = document.getElementById(`step-${i}`);
+    box.classList.remove("active","error");
+    box.classList.add("done");
+    document.getElementById(`detail-${i}`).textContent = detail || "✓";
+    if (i < 4) {
+      const conn = document.getElementById(`conn-${i}`);
+      if (conn) conn.classList.add("done");
+    }
+  }
+
+  function resetPipeline() {
+    for (let i = 0; i < 5; i++) {
+      const box = document.getElementById(`step-${i}`);
+      if (box) { box.classList.remove("active","done","error"); }
+      const det = document.getElementById(`detail-${i}`);
+      if (det) det.textContent = "—";
+      const conn = document.getElementById(`conn-${i}`);
+      if (conn) conn.classList.remove("done");
+    }
+    cntOk.textContent = "—";
+    cntKo.textContent = "—";
+    logEl.innerHTML = "";
+    banner.style.display = "none";
+  }
+
+  function addLog(cls, text) {
+    const line = document.createElement("div");
+    line.className = cls === "ok" ? "log-ok" : cls === "ko" ? "log-ko" : cls === "info" ? "log-info" : "log-dim";
+    const now = new Date().toLocaleTimeString("fr-FR");
+    line.textContent = `[${now}] ${text}`;
+    logEl.appendChild(line);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+</script>
+</body>
+</html>
